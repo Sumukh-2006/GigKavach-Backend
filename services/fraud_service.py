@@ -4,21 +4,13 @@ Fraud Detection Service Layer
 Provides high-level API for fraud checking with logging and audit trail.
 """
 
-import os
-import sys
 import logging
 from datetime import datetime
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
-
-from backend.ml.fraud_detector import get_detector
+from ml.fraud_detector import get_detector
 
 # Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("gigkavach.fraud_service")
 
 
 class FraudDetectionService:

@@ -158,18 +158,22 @@ Backend API for the GigKavach platform serving food delivery workers (Zomato/Swi
 
 # ─── CORS Middleware ──────────────────────────────────────────────────────────
 # Required so the React frontend (Vite on :5173 or Vercel) can call this API.
+_cors_origins = [
+    "http://localhost:5173",    # Vite dev server (V Saatwik's frontend)
+    "http://localhost:3000",    # Alternative React dev port
+    "https://*.vercel.app",     # Production frontend on Vercel
+]
+if settings.APP_ENV == "development":
+    _cors_origins.append("*")  # Open in dev only
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",    # Vite dev server (V Saatwik's frontend)
-        "http://localhost:3000",    # Alternative React dev port
-        "https://*.vercel.app",     # Production frontend on Vercel
-        "*" if settings.APP_ENV == "development" else "",  # Open in dev
-    ],
+    allow_origins=_cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 
 # ─── Route Registration ───────────────────────────────────────────────────────

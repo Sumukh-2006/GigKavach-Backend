@@ -1,6 +1,65 @@
 services:
   - type: web
+    name: gigkavach-api
+    runtime: python
+    region: singapore
+    plan: free
     buildCommand: "pip install --upgrade pip setuptools wheel && pip install -r requirements.txt"
-    env:
+    startCommand: "uvicorn main:app --host 0.0.0.0 --port $PORT"
+    healthCheckPath: /health
+    envVars:
+      # ── App ──────────────────────────────────────────────
+      - key: APP_ENV
+        value: production
       - key: PYTHONUNBUFFERED
-        value: true
+        value: "1"
+      - key: APP_SECRET_KEY
+        generateValue: true
+
+      # ── Supabase (set in Render Dashboard > Environment) ─
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+
+      # ── Redis (set after adding Redis add-on or external URL) ─
+      - key: REDIS_URL
+        sync: false
+
+      # ── Twilio WhatsApp ───────────────────────────────────
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_WHATSAPP_NUMBER
+        value: "whatsapp:+14155238886"
+      - key: TWILIO_SMS_NUMBER
+        sync: false
+
+      # ── Razorpay ─────────────────────────────────────────
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+
+      # ── Weather / AQI APIs ───────────────────────────────
+      - key: TOMORROW_IO_API_KEY
+        sync: false
+      - key: AQICN_API_TOKEN
+        sync: false
+      - key: OPENAQ_API_KEY
+        sync: false
+
+      # ── Geocoding ────────────────────────────────────────
+      - key: MAPPLS_API_KEY
+        sync: false
+
+      # ── DCI Engine ───────────────────────────────────────
+      - key: DCI_POLL_INTERVAL_SECONDS
+        value: "300"
+      - key: DCI_TRIGGER_THRESHOLD
+        value: "65"
+      - key: DCI_CATASTROPHIC_THRESHOLD
+        value: "85"

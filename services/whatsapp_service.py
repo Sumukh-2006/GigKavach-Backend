@@ -234,3 +234,154 @@ def notify_worker(
         sid = send_sms(phone_number, message)
 
     return sid is not None
+
+
+# ─── Settlement Alert ─────────────────────────────────────────────────────────
+
+async def send_settlement_alert(
+    worker_id: str,
+    amount: float,
+    upi_id: str,
+    ref: str,
+    language: str = "en",
+) -> bool:
+    """
+    Sends a payout settlement WhatsApp alert to a worker.
+
+    Called by cron/settlement_service.py after a successful EOD payout calculation.
+    Looks up the worker's phone number from Supabase; falls back to a warning log
+    if the DB is unavailable.
+
+    Args:
+        worker_id: Worker UUID
+        amount: Payout amount in ₹
+        upi_id: Worker's UPI ID (for confirmation message)
+        ref: Payment reference string (e.g. RZP_SETTLE_XXXX)
+        language: Worker's preferred language (default "en")
+
+    Returns:
+        True if message was sent, False otherwise.
+    """
+    phone_number = None
+
+    try:
+        from utils.supabase_client import get_supabase
+        from config.settings import settings as _settings
+        sb = get_supabase()
+        if sb and _settings.SUPABASE_URL:
+            resp = sb.table("workers").select("phone_number, phone, language").eq("id", worker_id).limit(1).execute()
+            if resp.data:
+                row = resp.data[0]
+                phone_number = row.get("phone_number") or row.get("phone")
+                language = row.get("language", "en") or "en"
+    except Exception as e:
+        logger.warning(f"[SETTLEMENT ALERT] Could not fetch phone for worker {worker_id}: {e}")
+
+    if not phone_number:
+        logger.warning(f"[SETTLEMENT ALERT] No phone number found for worker {worker_id} — skipping WhatsApp")
+        return False
+
+    return notify_worker(
+        phone_number=phone_number,
+        message_key="payout_sent",
+        language=language,
+        has_whatsapp=True,
+        amount=int(amount),
+        upi=upi_id,
+        ref=ref,
+    )
+
+
+# ─── Async WhatsApp Command Handlers ─────────────────────────────────────────
+# These are called by api/whatsapp.py for inbound WhatsApp webhook messages.
+
+async def log_whatsapp_message(sender: str, body: str) -> None:
+    """Log every inbound WhatsApp message for audit trail."""
+    logger.info(f"[WA INBOUND] from={sender} | body={body[:120]!r}")
+
+
+async def handle_join(sender: str, body: str) -> str:
+    """Handle JOIN command — starts worker onboarding flow."""
+    return MESSAGES.get("welcome", {}).get("en", "Welcome to GigKavach! Type HELP for commands.")
+
+
+async def handle_status(sender: str, body: str) -> str:
+    """Handle STATUS command — returns current DCI for worker's zone."""
+    try:
+        from services.whatsapp_service import _get_worker_status
+        return await _get_worker_status(sender)
+    except Exception:
+        return "📊 Status check unavailable. Please try again in a moment."
+
+
+async def handle_renew(sender: str, body: str) -> str:
+    """Handle RENEW command — prompt for policy renewal."""
+    return MESSAGES.get("ask_plan", {}).get("en", "Choose your plan: 1) Basic ₹69 2) Plus ₹89 3) Pro ₹99")
+
+
+async def handle_shift(sender: str, body: str) -> str:
+    """Handle SHIFT command — allows worker to update their shift."""
+    return MESSAGES.get("ask_shift", {}).get("en", "Choose your shift: 1) Morning 2) Day 3) Night 4) Flexible")
+
+
+async def handle_lang(sender: str, body: str) -> str:
+    """Handle LANG command — lets worker change their preferred language."""
+    return "Choose language:\n1️⃣ English\n2️⃣ ಕನ್ನಡ\n3️⃣ हिंदी\n4️⃣ தமிழ்\n5️⃣ తెలుగు"
+
+
+async def handle_help(sender: str, body: str) -> str:
+    """Handle HELP command — returns the full command menu."""
+    return MESSAGES.get("help", {}).get("en", "Commands: STATUS, RENEW, SHIFT, LANG, APPEAL, HELP")
+
+
+async def handle_appeal(sender: str, body: str) -> str:
+    """Handle APPEAL command — lets worker contest a fraud/ineligibility decision."""
+    return (
+        "📝 To contest a claim decision, please reply with:\n"
+        "APPEAL <your claim ID> <brief reason>\n\n"
+        "Our team reviews all appeals within 48 hours."
+    )
+
+
+async def _get_worker_status(sender: str) -> str:
+    """
+    Internal helper: fetches worker's zone DCI and coverage status for STATUS command.
+    """
+    try:
+        from utils.supabase_client import get_supabase
+        from config.settings import settings as _s
+        sb = get_supabase()
+        if not sb or not _s.SUPABASE_URL:
+            return "Status service temporarily unavailable. Try again shortly."
+
+        resp = sb.table("workers").select("id, plan, shift, pin_codes, language").eq("phone_number", sender).limit(1).execute()
+        if not resp.data:
+            return "You are not registered with GigKavach. Type JOIN to sign up."
+
+        worker = resp.data[0]
+        pin_codes = worker.get("pin_codes") or []
+        pincode = pin_codes[0] if pin_codes else "unknown"
+
+        # Try to get cached DCI
+        from utils.redis_client import get_dci_cache
+        dci_data = await get_dci_cache(pincode)
+
+        if dci_data:
+            dci = dci_data.get("dci_score", 0)
+            severity = dci_data.get("severity_tier", "none")
+        else:
+            dci = 0
+            severity = "data unavailable"
+
+        lang = worker.get("language", "en") or "en"
+        template = MESSAGES.get("status_response", {}).get(lang) or MESSAGES["status_response"]["en"]
+        return template.format(
+            pin_code=pincode,
+            dci=dci,
+            severity=severity.title(),
+            plan=worker.get("plan", "basic").title(),
+            shift=worker.get("shift", "—").title(),
+        )
+    except Exception as e:
+        logger.error(f"[STATUS] Error fetching status for {sender}: {e}")
+        return "Status check failed. Please try again shortly."
