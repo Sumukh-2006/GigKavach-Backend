@@ -22,12 +22,13 @@ _redis_client = None
 _redis_unavailable = False   # Set True after a connection failure to avoid re-trying every call
 
 
-async def _get_redis():
+async def get_redis():
     """
     Returns the Redis connection, initialising it lazily.
     Returns None (silently) when Redis is unavailable or not configured.
     """
     global _redis_client, _redis_unavailable
+
 
     if _redis_unavailable:
         return None
@@ -87,7 +88,7 @@ def _dci_key(pin_code: str) -> str:
 
 async def set_dci_cache(pin_code: str, dci_data: dict, ttl_seconds: int = DCI_CACHE_TTL_SECONDS) -> None:
     """Stores a DCI result for a zone. No-op if Redis is unavailable."""
-    rc = await _get_redis()
+    rc = await get_redis()
     if rc is None:
         return
     try:
@@ -99,7 +100,7 @@ async def set_dci_cache(pin_code: str, dci_data: dict, ttl_seconds: int = DCI_CA
 
 async def get_dci_cache(pin_code: str) -> Optional[dict]:
     """Returns cached DCI data for a zone, or None if expired / not set / Redis down."""
-    rc = await _get_redis()
+    rc = await get_redis()
     if rc is None:
         return None
     try:
@@ -127,7 +128,7 @@ async def acquire_payout_lock(worker_id: str, dci_event_id: str, ttl_seconds: in
     as blocking payouts due to a cache outage is worse than a rare duplicate.
     TTL = 24 hours.
     """
-    rc = await _get_redis()
+    rc = await get_redis()
     if rc is None:
         logger.warning(f"[PAYOUT LOCK] Redis unavailable — allowing payout without deduplication lock (worker={worker_id})")
         return True
@@ -146,7 +147,7 @@ async def acquire_payout_lock(worker_id: str, dci_event_id: str, ttl_seconds: in
 
 async def release_payout_lock(worker_id: str, dci_event_id: str) -> None:
     """Release a payout lock. No-op if Redis is unavailable."""
-    rc = await _get_redis()
+    rc = await get_redis()
     if rc is None:
         return
     try:
@@ -160,7 +161,7 @@ async def release_payout_lock(worker_id: str, dci_event_id: str) -> None:
 
 async def record_api_failure(api_name: str) -> None:
     """Mark when an API first went down. No-op if Redis is unavailable."""
-    rc = await _get_redis()
+    rc = await get_redis()
     if rc is None:
         return
     try:
@@ -172,7 +173,7 @@ async def record_api_failure(api_name: str) -> None:
 
 async def record_api_success(api_name: str) -> None:
     """Clear failure record when an API recovers. No-op if Redis is unavailable."""
-    rc = await _get_redis()
+    rc = await get_redis()
     if rc is None:
         return
     try:
