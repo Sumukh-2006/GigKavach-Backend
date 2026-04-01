@@ -1,0 +1,33 @@
+# Compiled Python files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environment files (SENSITIVE)
+.env
+.env.*
+!.env.example
+
+# IDE Files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# MacOS System Files
+.DS_Store
+
+# Logs
+*.log
+
+# Distribution / Packaging
+dist/
+build/
+*.egg-info/
+
+# Tests
+.pytest_cache/
+.tox/
+coverage/
+.coverage
+htmlcov/
